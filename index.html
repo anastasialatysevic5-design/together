@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Together — календарь для двоих</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap">
+<style>
+:root{--bg:#FBF6F0;--surface:#fff;--ink:#2A1418;--muted:#8A6A6E;--accent:#6B1E2E;--on-accent:#fff;--powder:#F3DAD6;--line:#EBD9D4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1E1114;--surface:#2B1A1E;--ink:#F6E9E6;--muted:#B99BA0;--accent:#E3A5AE;--on-accent:#2A1418;--powder:#3A2328;--line:#43292F;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1E1114;--surface:#2B1A1E;--ink:#F6E9E6;--muted:#B99BA0;--accent:#E3A5AE;--on-accent:#2A1418;--powder:#3A2328;--line:#43292F;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+.app{max-width:480px;margin:0 auto;padding:16px 14px 40px}
+.modes{display:flex;background:var(--powder);border-radius:14px;padding:4px;gap:4px}
+.modes button{flex:1;border:0;background:none;color:var(--muted);padding:10px;border-radius:11px;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer}
+.modes button.on{background:var(--accent);color:var(--on-accent)}
+.head{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 10px}
+.head h1{font:700 30px/1 "Cormorant Garamond",Georgia,serif;margin:0;text-transform:capitalize}
+.nav button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:18px;cursor:pointer;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;color:var(--muted);font-size:13px;padding:4px 0}
+.day{aspect-ratio:1/1.05;border:1px solid var(--line);background:var(--surface);border-radius:12px;color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;font-weight:600;font-size:17px;font-family:inherit;cursor:pointer}
+.day.out{opacity:.35}
+.day.today{border:2px solid var(--ink)}
+.day.sel{background:var(--powder);outline:3px solid var(--accent);outline-offset:1px}
+.dots{display:flex;gap:3px;min-height:8px}
+.dots i{width:8px;height:8px;border-radius:50%;display:block}
+.list{margin-top:20px}
+.list h2{font:700 22px "Cormorant Garamond",Georgia,serif;margin:0 0 8px}
+.ev{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.ev b{width:6px;align-self:stretch;border-radius:3px}
+.ev div{flex:1;min-width:0}
+.ev small{color:var(--muted);display:block}
+.ev button{border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px 8px}
+.empty{color:var(--muted);margin:4px 0 12px}
+form-box{display:block}
+.add{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+.add input[type=text],.add input[type=time]{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:11px;font-size:16px;font-family:inherit;margin-bottom:8px}
+.row{display:flex;gap:8px}
+.cats{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.cats button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:20px;padding:7px 11px;font-size:14px;font-family:inherit;cursor:pointer}
+.cats button i{width:11px;height:11px;border-radius:50%;display:block}
+.cats button.on{border-color:var(--accent);background:var(--powder);font-weight:600}
+.save{width:100%;border:0;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:13px;font-weight:600;font-size:16px;font-family:inherit;cursor:pointer}
+.newcat{display:flex;gap:8px;margin:0 0 12px}
+.newcat input[type=text]{flex:1;width:auto;margin:0;min-width:0;padding:9px;font-size:15px}
+.newcat input[type=color]{width:46px;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:2px;cursor:pointer}
+.newcat button{width:46px;border:0;border-radius:10px;background:var(--powder);color:var(--ink);font-size:22px;cursor:pointer}
+.note{color:var(--muted);font-size:13px;margin-top:18px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="modes" id="modes">
+    <button data-m="me" class="on">Мой календарь</button>
+    <button data-m="us">Наш общий</button>
+  </div>
+  <div class="head">
+    <h1 id="title"></h1>
+    <div class="nav"><button id="prev" aria-label="Предыдущий месяц">‹</button><button id="next" aria-label="Следующий месяц">›</button></div>
+  </div>
+  <div class="grid" id="dow"></div>
+  <div class="grid" id="days"></div>
+  <div class="list">
+    <h2 id="dayTitle"></h2>
+    <div id="events"></div>
+    <div class="add">
+      <input type="text" id="evTitle" placeholder="Название события" maxlength="60">
+      <div class="row"><input type="time" id="evTime" aria-label="Время"></div>
+      <div class="cats" id="cats"></div>
+      <div class="newcat"><input type="text" id="ncName" placeholder="Своя категория" maxlength="24"><input type="color" id="ncColor" value="#E0709A" aria-label="Цвет"><button id="ncAdd" type="button" aria-label="Создать категорию">+</button></div>
+      <button class="save" id="save">Добавить событие</button>
+    </div>
+  </div>
+  <p class="note">Прототип: пока записи хранятся только на этом устройстве.</p>
+</div>
+<script>
+var BASE=[{id:'bd',name:'Дни рождения',c:'#3E9A5B'},{id:'dr',name:'Врачи',c:'#3B6FC4'},{id:'sh',name:'Покупки',c:'#D9A621'},{id:'im',name:'Важное',c:'#C62F3F'},{id:'dt',name:'Свидания',c:'#8E4FC0'},{id:'wk',name:'Работа',c:'#5A6B7B'},{id:'tr',name:'Поездки',c:'#1AA6B7'},{id:'sp',name:'Спорт',c:'#F07B2B'},{id:'fm',name:'Семья',c:'#E0709A'},{id:'gf',name:'Подарки',c:'#B5651D'},{id:'hm',name:'Дом',c:'#7BB241'},{id:'ot',name:'Другое',c:'#6B1E2E'}];
+var CATS=BASE.slice();
+var MONTHS=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+var MONTHS_G=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+var mode='me',cat='dt',today=new Date(),view=new Date(today.getFullYear(),today.getMonth(),1),sel=iso(today),events=[];
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function load(){try{events=JSON.parse(localStorage.getItem('together_events')||'[]')}catch(e){events=[]}
+  try{CATS=BASE.concat(JSON.parse(localStorage.getItem('together_cats')||'[]'))}catch(e){CATS=BASE.slice()}}
+function persist(){try{localStorage.setItem('together_events',JSON.stringify(events))}catch(e){}}
+function catOf(id){return CATS.filter(function(x){return x.id===id})[0]||CATS[0]}
+function evs(date){return events.filter(function(e){return e.scope===mode&&e.date===date}).sort(function(a,b){return (a.time||'99').localeCompare(b.time||'99')})}
+function fill(b,list){
+  var cs=[];list.forEach(function(e){var c=catOf(e.cat).c;if(cs.indexOf(c)<0)cs.push(c)});
+  cs=cs.slice(0,3);if(!cs.length)return;
+  var bg=cs[0];
+  if(cs.length>1){var st=100/cs.length;bg='linear-gradient(135deg,'+cs.map(function(c,i){return c+' '+(i*st)+'% '+((i+1)*st)+'%'}).join(',')+')'}
+  b.style.background=bg;
+  if(!b.classList.contains('today'))b.style.borderColor='transparent';
+  var h=cs[0].replace('#',''),r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),bl=parseInt(h.substr(4,2),16);
+  var light=cs.length===1&&(0.299*r+0.587*g+0.114*bl)>170;
+  b.style.color=light?'#2A1418':'#fff';
+  if(!light)b.style.textShadow='0 1px 2px rgba(0,0,0,.45)';
+}
+function render(){
+  document.getElementById('title').textContent=MONTHS[view.getMonth()]+' '+view.getFullYear();
+  var dow=document.getElementById('dow');dow.innerHTML='';
+  ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(function(n){var d=document.createElement('div');d.className='dow';d.textContent=n;dow.appendChild(d)});
+  var g=document.getElementById('days');g.innerHTML='';
+  var first=(view.getDay()+6)%7,start=new Date(view.getFullYear(),view.getMonth(),1-first);
+  for(var i=0;i<42;i++){
+    var d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),k=iso(d);
+    if(i>=35&&d.getMonth()!==view.getMonth())break;
+    var b=document.createElement('button');
+    b.className='day'+(d.getMonth()!==view.getMonth()?' out':'')+(k===iso(today)?' today':'')+(k===sel?' sel':'');
+    b.textContent=d.getDate();
+    fill(b,evs(k));
+    b.onclick=(function(kk){return function(){sel=kk;render()}})(k);
+    g.appendChild(b);
+  }
+  var p=sel.split('-');
+  document.getElementById('dayTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
+  var box=document.getElementById('events');box.innerHTML='';
+  var list=evs(sel);
+  if(!list.length){box.innerHTML='<p class="empty">В этот день пока ничего нет.</p>'}
+  list.forEach(function(e){
+    var c=catOf(e.cat),r=document.createElement('div');r.className='ev';
+    r.innerHTML='<b style="background:'+c.c+'"></b><div></div><button aria-label="Удалить событие">×</button>';
+    var inner=r.children[1],t=document.createElement('span');t.textContent=e.title;
+    var s=document.createElement('small');s.textContent=(e.time?e.time+' · ':'')+c.name;
+    inner.appendChild(t);inner.appendChild(s);
+    r.lastChild.onclick=function(){events=events.filter(function(x){return x.id!==e.id});persist();render()};
+    box.appendChild(r);
+  });
+  var cb=document.getElementById('cats');cb.innerHTML='';
+  CATS.forEach(function(c){
+    var b=document.createElement('button');b.className=c.id===cat?'on':'';
+    b.innerHTML='<i style="background:'+c.c+'"></i>';b.appendChild(document.createTextNode(c.name));
+    b.onclick=function(){cat=c.id;render()};cb.appendChild(b);
+  });
+}
+document.getElementById('prev').onclick=function(){view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
+document.getElementById('next').onclick=function(){view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
+document.getElementById('modes').onclick=function(e){
+  var m=e.target.getAttribute('data-m');if(!m)return;mode=m;
+  Array.prototype.forEach.call(this.children,function(b){b.className=b.getAttribute('data-m')===m?'on':''});render();
+};
+document.getElementById('save').onclick=function(){
+  var t=document.getElementById('evTitle'),tm=document.getElementById('evTime');
+  if(!t.value.trim()){t.focus();return}
+  events.push({id:Date.now()+''+Math.random(),date:sel,title:t.value.trim(),time:tm.value,cat:cat,scope:mode});
+  t.value='';tm.value='';persist();render();
+};
+document.getElementById('ncAdd').onclick=function(){
+  var n=document.getElementById('ncName');if(!n.value.trim()){n.focus();return}
+  var c={id:'c'+Date.now(),name:n.value.trim(),c:document.getElementById('ncColor').value};
+  CATS.push(c);cat=c.id;n.value='';
+  try{localStorage.setItem('together_cats',JSON.stringify(CATS.slice(BASE.length)))}catch(e){}
+  render();
+};
+load();render();
+</script>
+</body>
+</html>
