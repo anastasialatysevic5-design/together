@@ -69,6 +69,8 @@ form-box{display:block}
 .wbox .link{display:block;margin:12px auto 0;font-size:14px}
 .wbox .link[hidden]{display:none}
 .hint{color:var(--muted);font-size:14px;margin:0 0 10px}
+#st{text-align:center;margin:8px 0 0;font-size:13px}
+#st:empty{display:none}
 .note{color:var(--muted);font-size:13px;margin-top:18px;text-align:center}
 </style>
 </head>
@@ -79,6 +81,7 @@ form-box{display:block}
     <button data-m="us">Наш общий</button>
     <button data-m="w" id="wTab" hidden>🌸 Цикл</button>
   </div>
+  <p class="hint" id="st"></p>
   <div class="head">
     <h1 id="title"></h1>
     <div class="nav"><button id="prev" aria-label="Предыдущий месяц">‹</button><button id="next" aria-label="Следующий месяц">›</button></div>
@@ -86,6 +89,7 @@ form-box{display:block}
   <div class="grid" id="dow"></div>
   <div class="grid" id="days"></div>
   <div class="list" id="listBox">
+    <p class="hint" id="pInfo" hidden></p>
     <h2 id="dayTitle"></h2>
     <div id="events"></div>
     <div class="add">
@@ -95,6 +99,14 @@ form-box{display:block}
       <div class="newcat"><input type="text" id="ncName" placeholder="Своя категория" maxlength="24"><input type="color" id="ncColor" value="#E0709A" aria-label="Цвет"><button id="ncAdd" type="button" aria-label="Создать категорию">+</button></div>
       <button class="save" id="save">Добавить событие</button>
     </div>
+  </div>
+  <div class="wbox" id="pBox" hidden>
+    <h2>Пригласить партнёра</h2>
+    <p class="hint">Создай код и отправь его партнёру. Он вводит код у себя в боте.</p>
+    <button class="save" id="pCreate" type="button">Создать код приглашения</button>
+    <p class="hint" style="margin-top:18px">Тебя пригласили? Введи код:</p>
+    <input type="text" id="pInput" placeholder="Код от партнёра" maxlength="20">
+    <button class="save wend" id="pJoin" type="button">Присоединиться</button>
   </div>
   <div class="wbox" id="wBox" hidden>
     <h2 id="wTitle"></h2>
@@ -106,9 +118,11 @@ form-box{display:block}
     <div class="winfo" id="wInfo"></div>
     <p class="note">Прогноз приблизительный и не заменяет консультацию врача. Записи видны только тебе.</p>
   </div>
-  <p class="note">Прототип: записи хранятся только на этом устройстве. <button class="link" id="chg" type="button">Сменить: девушка / парень</button></p>
+  <p class="note">Прототип: записи хранятся только на этом устройстве. <button class="link" id="chg" type="button">Сменить: девушка / парень</button> <button class="link" id="pLeave" type="button" hidden>Отключить партнёра</button></p>
+  <div class="who" id="boot"><div><h1>Together</h1><p>Подключаюсь…</p></div></div>
   <div class="who" id="who" hidden><div><h1>Кто ты?</h1><p>От этого зависит, какие разделы ты увидишь.</p><button type="button" data-g="f">Я девушка</button><button type="button" data-g="m">Я парень</button></div></div>
 </div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 var BASE=[{id:'bd',name:'Дни рождения',c:'#3E9A5B'},{id:'dr',name:'Врачи',c:'#3B6FC4'},{id:'sh',name:'Покупки',c:'#D9A621'},{id:'im',name:'Важное',c:'#C62F3F'},{id:'dt',name:'Свидания',c:'#8E4FC0'},{id:'wk',name:'Работа',c:'#5A6B7B'},{id:'tr',name:'Поездки',c:'#1AA6B7'},{id:'sp',name:'Спорт',c:'#F07B2B'},{id:'fm',name:'Семья',c:'#E0709A'},{id:'gf',name:'Подарки',c:'#B5651D'},{id:'hm',name:'Дом',c:'#7BB241'},{id:'ot',name:'Другое',c:'#6B1E2E'}];
 var CATS=BASE.slice();
@@ -120,7 +134,7 @@ function load(){try{events=JSON.parse(localStorage.getItem('together_events')||'
   try{CATS=BASE.concat(JSON.parse(localStorage.getItem('together_cats')||'[]'))}catch(e){CATS=BASE.slice()}
   try{var w=JSON.parse(localStorage.getItem('together_w')||'{}');per=w.p||{};notes=w.n||{};open=w.o||''}catch(e){per={};notes={};open=''}
   try{gender=localStorage.getItem('together_g')||''}catch(e){gender=''}}
-function persist(){try{localStorage.setItem('together_events',JSON.stringify(events))}catch(e){}}
+function persist(){if(cloud)return;try{localStorage.setItem('together_events',JSON.stringify(events))}catch(e){}}
 function catOf(id){return CATS.filter(function(x){return x.id===id})[0]||CATS[0]}
 function evs(date){return events.filter(function(e){return e.scope===mode&&e.date===date}).sort(function(a,b){return (a.time||'99').localeCompare(b.time||'99')})}
 function fill(b,list){
@@ -154,7 +168,7 @@ function render(){
   }
   var p=sel.split('-');
   document.getElementById('dayTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
-  document.getElementById('listBox').hidden=mode==='w';document.getElementById('wBox').hidden=mode!=='w';if(mode==='w')renderW();
+  var noC=cloud&&mode==='us'&&!coupleId;document.getElementById('listBox').hidden=mode==='w'||noC;document.getElementById('wBox').hidden=mode!=='w';document.getElementById('pBox').hidden=!noC;if(mode==='w')renderW();renderP();
   var box=document.getElementById('events');box.innerHTML='';
   var list=evs(sel);
   if(!list.length){box.innerHTML='<p class="empty">В этот день пока ничего нет.</p>'}
@@ -164,7 +178,7 @@ function render(){
     var inner=r.children[1],t=document.createElement('span');t.textContent=e.title;
     var s=document.createElement('small');s.textContent=(e.time?e.time+' · ':'')+c.name;
     inner.appendChild(t);inner.appendChild(s);
-    r.lastChild.onclick=function(){events=events.filter(function(x){return x.id!==e.id});persist();render()};
+    r.lastChild.onclick=function(){events=events.filter(function(x){return x.id!==e.id});cloudDel(e.id);persist();render()};
     box.appendChild(r);
   });
   var cb=document.getElementById('cats');cb.innerHTML='';
@@ -183,7 +197,7 @@ document.getElementById('modes').onclick=function(e){
 document.getElementById('save').onclick=function(){
   var t=document.getElementById('evTitle'),tm=document.getElementById('evTime');
   if(!t.value.trim()){t.focus();return}
-  events.push({id:Date.now()+''+Math.random(),date:sel,title:t.value.trim(),time:tm.value,cat:cat,scope:mode});
+  var ne={id:(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'e'+Date.now(),date:sel,title:t.value.trim(),time:tm.value,cat:cat,scope:mode};events.push(ne);cloudAdd(ne);
   t.value='';tm.value='';persist();render();
 };
 document.getElementById('ncAdd').onclick=function(){
@@ -193,7 +207,56 @@ document.getElementById('ncAdd').onclick=function(){
   try{localStorage.setItem('together_cats',JSON.stringify(CATS.slice(BASE.length)))}catch(e){}
   render();
 };
-function saveW(){try{localStorage.setItem('together_w',JSON.stringify({p:per,n:notes,o:open}))}catch(e){}}
+var SB='https://luvdgannphetwvxncqbn.supabase.co',KEY='sb_publishable_HolUfamCyeLgIvvj0X2EpQ_fSz--VEx',FN='/functions/v1/hyper-action',tok='',uid='',coupleId=null,partner=null,code='',cloud=false,srv={},cyT=0;
+function st(t){document.getElementById('st').textContent=t}
+function fail(e){var m=String(e&&e.message||e);try{m=JSON.parse(m).message||m}catch(x){}st('Ошибка: '+m.slice(0,160))}
+function api(p,o){o=o||{};var h={apikey:KEY,'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;if(o.pref)h.Prefer=o.pref;
+  return fetch(SB+p,{method:o.m||'GET',headers:h,body:o.b?JSON.stringify(o.b):undefined}).then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t||r.status);return t?JSON.parse(t):null})})}
+function login(){
+  var tg=window.Telegram&&window.Telegram.WebApp;
+  if(!tg||!tg.initData)return Promise.resolve(false);
+  tg.ready();tg.expand();
+  return fetch(SB+FN,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({initData:tg.initData})}).then(function(r){return r.json()}).then(function(d){
+    if(!d.access_token)throw new Error(d.error||'вход не удался');
+    tok=d.access_token;uid=JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub;return true});
+}
+function loadCloud(){
+  return Promise.all([api('/rest/v1/profiles?select=id,name,gender,couple_id'),api('/rest/v1/events?select=*'),api('/rest/v1/cycle_days?select=day,is_period,note'),api('/rest/v1/cycle_state?select=open_start'),api('/rest/v1/couples?select=invite_code')]).then(function(r){
+    var me=r[0].filter(function(x){return x.id===uid})[0]||{};
+    partner=r[0].filter(function(x){return x.id!==uid})[0]||null;
+    gender=me.gender||'';coupleId=me.couple_id||null;code=(r[4][0]&&r[4][0].invite_code)||'';
+    events=r[1].map(function(e){return{id:e.id,date:e.day,title:e.title,time:e.time||'',cat:e.category||'ot',scope:e.scope}});
+    per={};notes={};srv={};r[2].forEach(function(d){srv[d.day]=1;if(d.is_period)per[d.day]=true;if(d.note)notes[d.day]=d.note});
+    open=(r[3][0]&&r[3][0].open_start)||'';
+  });
+}
+function cloudAdd(e){if(!cloud)return;api('/rest/v1/events',{m:'POST',b:{id:e.id,owner_id:uid,couple_id:e.scope==='us'?coupleId:null,scope:e.scope,day:e.date,title:e.title,time:e.time||null,category:e.cat}}).then(function(){st('Сохранено ✓')}).catch(fail)}
+function cloudDel(id){if(!cloud)return;api('/rest/v1/events?id=eq.'+id,{m:'DELETE'}).catch(fail)}
+function qCycle(){clearTimeout(cyT);cyT=setTimeout(syncCycle,500)}
+function syncCycle(){
+  var keys={};Object.keys(per).forEach(function(k){keys[k]=1});Object.keys(notes).forEach(function(k){keys[k]=1});
+  var rows=Object.keys(keys).map(function(k){return{owner_id:uid,day:k,is_period:!!per[k],note:notes[k]||null}});
+  var gone=Object.keys(srv).filter(function(k){return !keys[k]});
+  var jobs=[api('/rest/v1/cycle_state?on_conflict=owner_id',{m:'POST',pref:'resolution=merge-duplicates',b:{owner_id:uid,open_start:open||null}})];
+  if(rows.length)jobs.push(api('/rest/v1/cycle_days?on_conflict=owner_id,day',{m:'POST',pref:'resolution=merge-duplicates',b:rows}));
+  if(gone.length)jobs.push(api('/rest/v1/cycle_days?day=in.('+gone.join(',')+')',{m:'DELETE'}));
+  Promise.all(jobs).then(function(){srv=keys;st('Сохранено ✓')}).catch(fail);
+}
+function reload(){return loadCloud().then(function(){applyG();render()}).catch(fail)}
+function renderP(){
+  var pi=document.getElementById('pInfo');
+  pi.hidden=!(cloud&&mode==='us'&&coupleId);
+  if(!pi.hidden)pi.textContent=partner?'Общий календарь с: '+(partner.name||'партнёр'):'Партнёр ещё не подключился. Код приглашения: '+code+' (отправь его партнёру).';
+  document.getElementById('pLeave').hidden=!(cloud&&coupleId);
+}
+function boot(){
+  load();
+  login().then(function(ok){
+    if(!ok){st('Режим без облака: записи только на этом устройстве');return}
+    cloud=true;st('Подключено ✓');return loadCloud();
+  }).catch(function(e){cloud=false;fail(e)}).then(function(){syncOpen();saveW();document.getElementById('boot').hidden=true;applyG();render()});
+}
+function saveW(){if(cloud){qCycle();return}try{localStorage.setItem('together_w',JSON.stringify({p:per,n:notes,o:open}))}catch(e){}}
 function fd(k){var p=k.split('-');return (+p[2])+' '+MONTHS_G[+p[1]-1]}
 function syncOpen(){if(!open)return;per[open]=true;var t=iso(today);for(var i=1;i<10;i++){var k=addDays(open,i);if(k>t)break;per[k]=true}}
 function endP(){
@@ -248,9 +311,12 @@ document.getElementById('wStart').onclick=function(){open=sel;syncOpen();saveW()
 document.getElementById('wEnd').onclick=endP;
 document.getElementById('wDel').onclick=function(){delete per[sel];if(open&&sel>=open&&diffDays(open,sel)<10)open='';saveW();render()};
 document.getElementById('wNote').oninput=function(){var v=this.value.trim();if(v)notes[sel]=v;else delete notes[sel];saveW()};
-document.getElementById('who').onclick=function(e){var g=e.target.getAttribute('data-g');if(!g)return;gender=g;try{localStorage.setItem('together_g',g)}catch(x){}applyG();render()};
+document.getElementById('who').onclick=function(e){var g=e.target.getAttribute('data-g');if(!g)return;gender=g;try{localStorage.setItem('together_g',g)}catch(x){}if(cloud)api('/rest/v1/profiles?id=eq.'+uid,{m:'PATCH',b:{gender:g}}).catch(fail);applyG();render()};
 document.getElementById('chg').onclick=function(){gender='';try{localStorage.removeItem('together_g')}catch(x){}applyG()};
-load();syncOpen();applyG();render();
+document.getElementById('pCreate').onclick=function(){api('/rest/v1/rpc/create_invite',{m:'POST',b:{}}).then(reload).catch(fail)};
+document.getElementById('pJoin').onclick=function(){var v=document.getElementById('pInput').value.trim();if(!v)return;api('/rest/v1/rpc/join_couple',{m:'POST',b:{code:v}}).then(reload).catch(fail)};
+document.getElementById('pLeave').onclick=function(){if(!confirm('Отключить партнёра? Общие записи перестанут быть видны.'))return;api('/rest/v1/rpc/leave_couple',{m:'POST',b:{}}).then(reload).catch(fail)};
+boot();
 </script>
 </body>
 </html>
