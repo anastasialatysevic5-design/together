@@ -49,14 +49,35 @@ form-box{display:block}
 .newcat input[type=text]{flex:1;width:auto;margin:0;min-width:0;padding:9px;font-size:15px}
 .newcat input[type=color]{width:46px;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:2px;cursor:pointer}
 .newcat button{width:46px;border:0;border-radius:10px;background:var(--powder);color:var(--ink);font-size:22px;cursor:pointer}
+.day.per{background:#B3263E;border-color:transparent;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.day.per.today{border-color:var(--ink)}
+.day.pred{background:var(--powder);border:2px dashed #B3263E}
+.wbox{margin-top:20px}
+.wbox h2{font:700 22px "Cormorant Garamond",Georgia,serif;margin:0 0 8px}
+.wbox input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:11px;font-size:16px;font-family:inherit;margin:10px 0}
+.winfo{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;line-height:1.6}
+.winfo b{color:var(--accent)}
+.warn{color:var(--muted);font-size:14px;margin-top:6px;line-height:1.4}
+.who{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+.who[hidden]{display:none}
+.who h1{font:700 40px "Cormorant Garamond",Georgia,serif;margin:0 0 6px}
+.who p{color:var(--muted);margin:0 0 22px}
+.who button{display:block;width:100%;max-width:320px;margin:0 auto 12px;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:600;font-family:inherit;cursor:pointer;background:var(--accent);color:var(--on-accent)}
+.who button+button{background:var(--powder);color:var(--ink)}
+.link{border:0;background:none;color:var(--muted);text-decoration:underline;font-size:13px;font-family:inherit;cursor:pointer;padding:0}
+.wend{margin-top:8px;background:var(--powder);color:var(--ink)}
+.wbox .link{display:block;margin:12px auto 0;font-size:14px}
+.wbox .link[hidden]{display:none}
+.hint{color:var(--muted);font-size:14px;margin:0 0 10px}
 .note{color:var(--muted);font-size:13px;margin-top:18px;text-align:center}
 </style>
 </head>
 <body>
 <div class="app">
   <div class="modes" id="modes">
-    <button data-m="me" class="on">Мой календарь</button>
+    <button data-m="me" class="on">Мой</button>
     <button data-m="us">Наш общий</button>
+    <button data-m="w" id="wTab" hidden>🌸 Цикл</button>
   </div>
   <div class="head">
     <h1 id="title"></h1>
@@ -64,7 +85,7 @@ form-box{display:block}
   </div>
   <div class="grid" id="dow"></div>
   <div class="grid" id="days"></div>
-  <div class="list">
+  <div class="list" id="listBox">
     <h2 id="dayTitle"></h2>
     <div id="events"></div>
     <div class="add">
@@ -75,17 +96,30 @@ form-box{display:block}
       <button class="save" id="save">Добавить событие</button>
     </div>
   </div>
-  <p class="note">Прототип: пока записи хранятся только на этом устройстве.</p>
+  <div class="wbox" id="wBox" hidden>
+    <h2 id="wTitle"></h2>
+    <p class="hint">Выбери дату в календаре (сегодня выбрано сразу) и нажми кнопку.</p>
+    <button class="save" id="wStart" type="button">Месячные начались</button>
+    <button class="save wend" id="wEnd" type="button">Месячные закончились</button>
+    <button class="link" id="wDel" type="button">Убрать отметку с этого дня</button>
+    <input type="text" id="wNote" placeholder="Самочувствие, симптомы…" maxlength="80">
+    <div class="winfo" id="wInfo"></div>
+    <p class="note">Прогноз приблизительный и не заменяет консультацию врача. Записи видны только тебе.</p>
+  </div>
+  <p class="note">Прототип: записи хранятся только на этом устройстве. <button class="link" id="chg" type="button">Сменить: девушка / парень</button></p>
+  <div class="who" id="who" hidden><div><h1>Кто ты?</h1><p>От этого зависит, какие разделы ты увидишь.</p><button type="button" data-g="f">Я девушка</button><button type="button" data-g="m">Я парень</button></div></div>
 </div>
 <script>
 var BASE=[{id:'bd',name:'Дни рождения',c:'#3E9A5B'},{id:'dr',name:'Врачи',c:'#3B6FC4'},{id:'sh',name:'Покупки',c:'#D9A621'},{id:'im',name:'Важное',c:'#C62F3F'},{id:'dt',name:'Свидания',c:'#8E4FC0'},{id:'wk',name:'Работа',c:'#5A6B7B'},{id:'tr',name:'Поездки',c:'#1AA6B7'},{id:'sp',name:'Спорт',c:'#F07B2B'},{id:'fm',name:'Семья',c:'#E0709A'},{id:'gf',name:'Подарки',c:'#B5651D'},{id:'hm',name:'Дом',c:'#7BB241'},{id:'ot',name:'Другое',c:'#6B1E2E'}];
 var CATS=BASE.slice();
 var MONTHS=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
 var MONTHS_G=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
-var mode='me',cat='dt',today=new Date(),view=new Date(today.getFullYear(),today.getMonth(),1),sel=iso(today),events=[];
+var mode='me',cat='dt',today=new Date(),view=new Date(today.getFullYear(),today.getMonth(),1),sel=iso(today),events=[],gender='',per={},notes={},open='',wMsg='';
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function load(){try{events=JSON.parse(localStorage.getItem('together_events')||'[]')}catch(e){events=[]}
-  try{CATS=BASE.concat(JSON.parse(localStorage.getItem('together_cats')||'[]'))}catch(e){CATS=BASE.slice()}}
+  try{CATS=BASE.concat(JSON.parse(localStorage.getItem('together_cats')||'[]'))}catch(e){CATS=BASE.slice()}
+  try{var w=JSON.parse(localStorage.getItem('together_w')||'{}');per=w.p||{};notes=w.n||{};open=w.o||''}catch(e){per={};notes={};open=''}
+  try{gender=localStorage.getItem('together_g')||''}catch(e){gender=''}}
 function persist(){try{localStorage.setItem('together_events',JSON.stringify(events))}catch(e){}}
 function catOf(id){return CATS.filter(function(x){return x.id===id})[0]||CATS[0]}
 function evs(date){return events.filter(function(e){return e.scope===mode&&e.date===date}).sort(function(a,b){return (a.time||'99').localeCompare(b.time||'99')})}
@@ -106,6 +140,7 @@ function render(){
   var dow=document.getElementById('dow');dow.innerHTML='';
   ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(function(n){var d=document.createElement('div');d.className='dow';d.textContent=n;dow.appendChild(d)});
   var g=document.getElementById('days');g.innerHTML='';
+  var pr=mode==='w'?calc().pred:null;
   var first=(view.getDay()+6)%7,start=new Date(view.getFullYear(),view.getMonth(),1-first);
   for(var i=0;i<42;i++){
     var d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),k=iso(d);
@@ -113,12 +148,13 @@ function render(){
     var b=document.createElement('button');
     b.className='day'+(d.getMonth()!==view.getMonth()?' out':'')+(k===iso(today)?' today':'')+(k===sel?' sel':'');
     b.textContent=d.getDate();
-    fill(b,evs(k));
+    if(mode==='w'){if(per[k])b.classList.add('per');else if(pr&&k>=pr.from&&k<=pr.to)b.classList.add('pred')}else fill(b,evs(k));
     b.onclick=(function(kk){return function(){sel=kk;render()}})(k);
     g.appendChild(b);
   }
   var p=sel.split('-');
   document.getElementById('dayTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
+  document.getElementById('listBox').hidden=mode==='w';document.getElementById('wBox').hidden=mode!=='w';if(mode==='w')renderW();
   var box=document.getElementById('events');box.innerHTML='';
   var list=evs(sel);
   if(!list.length){box.innerHTML='<p class="empty">В этот день пока ничего нет.</p>'}
@@ -157,7 +193,64 @@ document.getElementById('ncAdd').onclick=function(){
   try{localStorage.setItem('together_cats',JSON.stringify(CATS.slice(BASE.length)))}catch(e){}
   render();
 };
-load();render();
+function saveW(){try{localStorage.setItem('together_w',JSON.stringify({p:per,n:notes,o:open}))}catch(e){}}
+function fd(k){var p=k.split('-');return (+p[2])+' '+MONTHS_G[+p[1]-1]}
+function syncOpen(){if(!open)return;per[open]=true;var t=iso(today);for(var i=1;i<10;i++){var k=addDays(open,i);if(k>t)break;per[k]=true}}
+function endP(){
+  var st=open;
+  if(!st){var s=calc().s.filter(function(k){return k<=sel});st=s[s.length-1]}
+  if(!st){wMsg='Сначала отметь, когда месячные начались.';render();return}
+  if(sel<st||diffDays(st,sel)>14){wMsg='Выбери дату окончания в пределах 14 дней от начала ('+fd(st)+').';render();return}
+  if(open){for(var i=0;i<10;i++){var d=addDays(st,i);if(d>sel)delete per[d]}}
+  for(var k=st;k<=sel;k=addDays(k,1))per[k]=true;
+  open='';saveW();render();
+}
+function addDays(k,n){var p=k.split('-');return iso(new Date(+p[0],+p[1]-1,+p[2]+n))}
+function diffDays(a,b){var x=a.split('-'),y=b.split('-');return Math.round((new Date(+y[0],+y[1]-1,+y[2])-new Date(+x[0],+x[1]-1,+x[2]))/864e5)}
+function rng(a,b){var x=a.split('-'),y=b.split('-');if(x[1]===y[1])return (+x[2])+'–'+(+y[2])+' '+MONTHS_G[+x[1]-1];return (+x[2])+' '+MONTHS_G[+x[1]-1]+' – '+(+y[2])+' '+MONTHS_G[+y[1]-1]}
+function calc(){
+  var s=Object.keys(per).filter(function(k){return per[k]&&!per[addDays(k,-1)]}).sort();
+  var res={s:s,pred:null,dur:0,irregular:false,avg:0};
+  var tot=0;s.forEach(function(st){var n=0,k=st;while(per[k]){n++;k=addDays(k,1)}tot+=n});
+  if(s.length)res.dur=Math.round(tot/s.length);
+  if(s.length<2)return res;
+  var len=[];for(var i=1;i<s.length;i++)len.push(diffDays(s[i-1],s[i]));
+  var avg=Math.round(len.reduce(function(a,b){return a+b},0)/len.length),mn=Math.min.apply(null,len),mx=Math.max.apply(null,len),last=s[s.length-1];
+  res.avg=avg;res.irregular=(mx-mn)>7;
+  res.pred={from:addDays(last,Math.min(avg-2,mn)),to:addDays(last,Math.max(avg+2,mx))};
+  return res;
+}
+function renderW(){
+  var p=sel.split('-'),c=calc(),s=c.s,h='';
+  document.getElementById('wTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
+  document.getElementById('wDel').hidden=!per[sel];
+  document.getElementById('wNote').value=notes[sel]||'';
+  if(!s.length){h='Когда начнутся месячные, нажми «Месячные начались». Когда закончатся, выбери дату и нажми «Месячные закончились». Дни между ними закрасятся сами.'}
+  else{
+    h='Записано циклов: <b>'+Math.max(s.length-1,0)+'</b><br>';
+    if(c.pred)h+='Следующие месячные примерно: <b>'+rng(c.pred.from,c.pred.to)+'</b><br>Средний цикл: <b>'+c.avg+' дн.</b><br>';
+    else h+='Отметь начало ещё одного цикла, и появится прогноз.<br>';
+    if(c.dur)h+='Месячные обычно длятся: <b>'+c.dur+' дн.</b>';
+    if(s.length<4)h+='<div class="warn">Пока мало данных (лучше от 3 циклов), прогноз неточный.</div>';
+    if(c.irregular)h+='<div class="warn">Цикл нерегулярный, прогноз может сильно отличаться.</div>';
+  }
+  if(open)h='<div>Месячные идут с <b>'+fd(open)+'</b>. Когда закончатся, выбери дату и нажми «Месячные закончились».</div><br>'+h;
+  if(wMsg){h='<div class="warn">'+wMsg+'</div><br>'+h;wMsg=''}
+  document.getElementById('wInfo').innerHTML=h;
+}
+function setTabs(){Array.prototype.forEach.call(document.getElementById('modes').children,function(b){b.className=b.getAttribute('data-m')===mode?'on':''})}
+function applyG(){
+  document.getElementById('wTab').hidden=gender!=='f';
+  document.getElementById('who').hidden=!!gender;
+  if(gender!=='f'&&mode==='w'){mode='me';setTabs()}
+}
+document.getElementById('wStart').onclick=function(){open=sel;syncOpen();saveW();render()};
+document.getElementById('wEnd').onclick=endP;
+document.getElementById('wDel').onclick=function(){delete per[sel];if(open&&sel>=open&&diffDays(open,sel)<10)open='';saveW();render()};
+document.getElementById('wNote').oninput=function(){var v=this.value.trim();if(v)notes[sel]=v;else delete notes[sel];saveW()};
+document.getElementById('who').onclick=function(e){var g=e.target.getAttribute('data-g');if(!g)return;gender=g;try{localStorage.setItem('together_g',g)}catch(x){}applyG();render()};
+document.getElementById('chg').onclick=function(){gender='';try{localStorage.removeItem('together_g')}catch(x){}applyG()};
+load();syncOpen();applyG();render();
 </script>
 </body>
 </html>
