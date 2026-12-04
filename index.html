@@ -15,7 +15,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
 .app{max-width:480px;margin:0 auto;padding:16px 14px 40px}
 .modes{display:flex;background:var(--powder);border-radius:14px;padding:4px;gap:4px}
-.modes button{flex:1;border:0;background:none;color:var(--muted);padding:10px;border-radius:11px;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer}
+.modes button{flex:1;border:0;background:none;color:var(--muted);padding:10px 2px;border-radius:11px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}
 .modes button.on{background:var(--accent);color:var(--on-accent)}
 .head{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 10px}
 .head h1{font:700 30px/1 "Cormorant Garamond",Georgia,serif;margin:0;text-transform:capitalize}
@@ -74,6 +74,7 @@ form-box{display:block}
 .shr{display:flex;gap:10px;align-items:flex-start;margin-top:14px;line-height:1.4;cursor:pointer}
 .shr[hidden]{display:none}
 .wbox .shr input{width:auto;margin:3px 0 0;padding:0}
+.head[hidden],.grid[hidden]{display:none}
 .note{color:var(--muted);font-size:13px;margin-top:18px;text-align:center}
 </style>
 </head>
@@ -83,9 +84,10 @@ form-box{display:block}
     <button data-m="me" class="on">Мой</button>
     <button data-m="us">Наш общий</button>
     <button data-m="w" id="wTab" hidden>🌸 Цикл</button>
+    <button data-m="i">💞 Для нас</button>
   </div>
   <p class="hint" id="st"></p>
-  <div class="head">
+  <div class="head" id="headBox">
     <h1 id="title"></h1>
     <div class="nav"><button id="prev" aria-label="Предыдущий месяц">‹</button><button id="next" aria-label="Следующий месяц">›</button></div>
   </div>
@@ -102,6 +104,17 @@ form-box{display:block}
       <div class="newcat"><input type="text" id="ncName" placeholder="Своя категория" maxlength="24"><input type="color" id="ncColor" value="#E0709A" aria-label="Цвет"><button id="ncAdd" type="button" aria-label="Создать категорию">+</button></div>
       <button class="save" id="save">Добавить событие</button>
     </div>
+  </div>
+  <div class="wbox" id="iBox" hidden>
+    <h2>Для нас</h2>
+    <div class="cats" id="iCats"></div>
+    <div id="iMain">
+    <button class="save" id="iRand" type="button">🎲 Случайная идея</button>
+    <div id="iList" style="margin-top:14px"></div>
+    <input type="text" id="iNew" placeholder="Своя идея" maxlength="80">
+    <button class="save wend" id="iAdd" type="button">Добавить в «Мои идеи»</button>
+    </div>
+    <div id="lsBox" hidden></div>
   </div>
   <div class="wbox" id="pBox" hidden>
     <h2>Пригласить партнёра</h2>
@@ -173,7 +186,8 @@ function render(){
   }
   var p=sel.split('-');
   document.getElementById('dayTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
-  var noC=cloud&&mode==='us'&&!coupleId;document.getElementById('listBox').hidden=mode==='w'||noC;document.getElementById('wBox').hidden=mode!=='w';document.getElementById('pBox').hidden=!noC;if(mode==='w')renderW();renderP();
+  var isI=mode==='i';['headBox','dow','days'].forEach(function(id){document.getElementById(id).hidden=isI});document.getElementById('iBox').hidden=!isI;
+  var noC=cloud&&mode==='us'&&!coupleId;document.getElementById('listBox').hidden=mode==='w'||noC||isI;document.getElementById('wBox').hidden=mode!=='w';document.getElementById('pBox').hidden=!noC;if(mode==='w')renderW();if(isI)renderI();renderP();
   var box=document.getElementById('events');box.innerHTML='';
   var list=evs(sel);
   if(!list.length){box.innerHTML='<p class="empty">В этот день пока ничего нет.</p>'}
@@ -212,7 +226,7 @@ document.getElementById('ncAdd').onclick=function(){
   try{localStorage.setItem('together_cats',JSON.stringify(CATS.slice(BASE.length)))}catch(e){}
   render();
 };
-var SB='https://luvdgannphetwvxncqbn.supabase.co',KEY='sb_publishable_HolUfamCyeLgIvvj0X2EpQ_fSz--VEx',FN='/functions/v1/hyper-action',tok='',uid='',coupleId=null,partner=null,code='',cloud=false,srv={},cyT=0,share=false,pShare=null;
+var SB='https://luvdgannphetwvxncqbn.supabase.co',KEY='sb_publishable_HolUfamCyeLgIvvj0X2EpQ_fSz--VEx',FN='/functions/v1/hyper-action',tok='',uid='',coupleId=null,partner=null,code='',cloud=false,srv={},cyT=0,share=false,pShare=null,premium=false;
 function st(t){document.getElementById('st').textContent=t}
 function fail(e){var m=String(e&&e.message||e);try{m=JSON.parse(m).message||m}catch(x){}st('Ошибка: '+m.slice(0,160))}
 function api(p,o){o=o||{};var h={apikey:KEY,'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;if(o.pref)h.Prefer=o.pref;
@@ -226,14 +240,14 @@ function login(){
     tok=d.access_token;uid=JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub;return true});
 }
 function loadCloud(){
-  return Promise.all([api('/rest/v1/profiles?select=id,name,gender,couple_id'),api('/rest/v1/events?select=*'),api('/rest/v1/cycle_days?select=day,is_period,note'),api('/rest/v1/cycle_state?select=open_start'),api('/rest/v1/couples?select=invite_code'),api('/rest/v1/cycle_share?select=*')]).then(function(r){
+  return Promise.all([api('/rest/v1/profiles?select=id,name,gender,couple_id'),api('/rest/v1/events?select=*'),api('/rest/v1/cycle_days?select=day,is_period,note'),api('/rest/v1/cycle_state?select=open_start'),api('/rest/v1/couples?select=invite_code,premium'),api('/rest/v1/cycle_share?select=*'),api('/rest/v1/couple_items?select=*&order=created_at.desc').catch(function(){return[]})]).then(function(r){
     var me=r[0].filter(function(x){return x.id===uid})[0]||{};
     partner=r[0].filter(function(x){return x.id!==uid})[0]||null;
-    gender=me.gender||'';coupleId=me.couple_id||null;code=(r[4][0]&&r[4][0].invite_code)||'';
+    gender=me.gender||'';coupleId=me.couple_id||null;code=(r[4][0]&&r[4][0].invite_code)||'';premium=!!(r[4][0]&&r[4][0].premium);
     events=r[1].map(function(e){return{id:e.id,date:e.day,title:e.title,time:e.time||'',cat:e.category||'ot',scope:e.scope}});
     per={};notes={};srv={};r[2].forEach(function(d){srv[d.day]=1;if(d.is_period)per[d.day]=true;if(d.note)notes[d.day]=d.note});
     open=(r[3][0]&&r[3][0].open_start)||'';
-    share=false;pShare=null;r[5].forEach(function(x){if(x.owner_id===uid)share=!!x.enabled;else if(x.enabled&&x.pred_from)pShare={from:x.pred_from,to:x.pred_to}});
+    items=r[6]||[];share=false;pShare=null;r[5].forEach(function(x){if(x.owner_id===uid)share=!!x.enabled;else if(x.enabled&&x.pred_from)pShare={from:x.pred_from,to:x.pred_to}});
   });
 }
 function cloudAdd(e){if(!cloud)return;api('/rest/v1/events',{m:'POST',b:{id:e.id,owner_id:uid,couple_id:e.scope==='us'?coupleId:null,scope:e.scope,day:e.date,title:e.title,time:e.time||null,category:e.cat}}).then(function(){st('Сохранено ✓')}).catch(fail)}
@@ -248,6 +262,80 @@ function syncCycle(){
   if(rows.length)jobs.push(api('/rest/v1/cycle_days?on_conflict=owner_id,day',{m:'POST',pref:'resolution=merge-duplicates',b:rows}));
   if(gone.length)jobs.push(api('/rest/v1/cycle_days?day=in.('+gone.join(',')+')',{m:'DELETE'}));
   Promise.all(jobs).then(function(){srv=keys;st('Сохранено ✓')}).catch(fail);
+}
+var IDEAS={
+ dt:{n:'Свидания',c:'dt',a:['Ужин при свечах дома','Прогулка на закате с горячим чаем','Кино-вечер с пледом и попкорном','Пикник в парке','Вечер настольных игр','Готовим вместе новое блюдо']},
+ cm:{n:'Комплименты',c:'fm',a:['Ты умеешь превратить любой день в праздник','Мне спокойно, когда ты рядом','Твоя улыбка — моя любимая часть дня','Я горжусь тем, как ты справляешься','С тобой даже обычный вторник особенный','Спасибо, что ты у меня есть']},
+ ro:{n:'Романтика',c:'dt',a:['Напишите друг другу письма и обменяйтесь','Танец на кухне под любимую песню','Составьте плейлист вашей истории','Вечер без телефонов при свечах','Вспомните день знакомства и расскажите, что запомнилось','Напишите три причины, за что любите партнёра']},
+ fn:{n:'Весёлое',c:'sp',a:['Челлендж: кто дольше не засмеётся','Нарисуйте друг друга за две минуты','Сделайте смешное совместное фото','Угадайте любимые вещи друг друга','Дуэль в любимую игру','Придумайте друг другу смешные прозвища']},
+ hm:{n:'Бытовое',c:'hm',a:['Приготовить заготовки на неделю вместе','Разобрать один шкаф за 30 минут','Составить список покупок на неделю','Уборка на 15 минут под музыку','Поменяться домашними делами на день','Обсудить бюджет на месяц за чаем']},
+ qs:{n:'Вопросы',c:'dt',a:['О чём ты мечтаешь в ближайший год?','Какой момент с нами для тебя самый тёплый?','Что в нашем быту хочется изменить?','Куда бы тебе хотелось поехать вдвоём?','Что тебя в последнее время радует или тревожит?','Чем я могу поддержать тебя на этой неделе?']},
+ sr:{n:'Сюрпризы',c:'gf',a:['Принести любимый десерт без повода','Оставить записку на зеркале или в сумке','Организовать неожиданный вечер','Маленький подарок «просто так»','Завтрак в постель','Собрать мини-альбом общих фото']}
+};
+var PRO={
+ dt:['Поездка на выходные в другой город','Вечер в спа дома: маски, свечи, музыка','Ночная прогулка под звёздами','Мастер-класс по гончарному делу или рисованию','Завтрак на рассвете в красивом месте','Маршрут свидания по подбрасыванию монетки','Ресторан кухни, которую вы не пробовали','Фотосессия вдвоём в городе'],
+ cm:['Рядом с тобой я могу быть собой','Ты замечаешь мелочи, которые делают меня счастливее','Мне нравится, как ты смеёшься','Ты вдохновляешь меня становиться лучше','Твоё доверие — самый ценный подарок','Я люблю наши тихие вечера','Ты особенно красив(а) за любимым делом','С тобой мне не страшно мечтать'],
+ ro:['Сочините вместе короткую историю о вас','Подарите друг другу «билет» на любое желание','Вечер воспоминаний по старым фото','Составьте список мечт на пять лет','Сделайте капсулу времени с письмами себе','Приготовьте ужин из блюд вашего первого свидания','Расскажите, что вас покорило в первой встрече','Спланируйте воображаемое путешествие мечты'],
+ fn:['Соревнование: кто быстрее соберёт пазл','Правда или действие только с добрыми заданиями','Сочините смешную песню о вашем дне','Угадайте фильм по эмодзи','Мини-квест по квартире с подсказками','Пародируйте друг друга одну минуту','Кто лучше нарисует кота с закрытыми глазами','Танцевальный баттл на три минуты'],
+ hm:['Составить календарь дел на месяц','Вместе разобрать документы и бумаги','Приготовить ужин, пока второй наводит порядок','Составить меню на неделю с учётом бюджета','Завести общую копилку на мечту','Починить или обновить одну мелочь дома','Вместе разобрать вещи под сериал','Придумать правила идеального выходного'],
+ qs:['Какую привычку нам стоило бы завести вместе?','Что ты ценишь в наших отношениях больше всего?','Какими ты видишь нас через пять лет?','Какой мой подарок тебе запомнился навсегда?','Что помогает тебе чувствовать себя любимым?','Как нам лучше решать споры?','О чём давно хотелось рассказать, но не было момента?','Какой наш день хотелось бы повторить?'],
+ sr:['Вечер с любимыми блюдами партнёра','Билеты на концерт или в театр','Коробка «открой, когда грустно»','Фотокнига с вашими снимками','Поездка-сюрприз на выходные','Выучить и спеть любимую песню','Тайный праздник из мелочей дома','Открытка, спрятанная в неожиданном месте']
+};
+var SEAS={
+ ny:{n:'🎄 Новый год',c:'dt',a:['Нарядить ёлку вдвоём под любимую музыку','Испечь имбирное печенье и украсить его','Уютный вечер с гирляндами и какао','Напишите друг другу пожелания на новый год','Составить список целей и мечт на год','Сходить на каток или ярмарку','Посмотреть любимый новогодний фильм','Сделать новогоднюю фотосессию дома']},
+ vd:{n:'💘 14 февраля',c:'dt',a:['Ужин при свечах с тёплыми словами','Сделать валентинки своими руками','Кино на романтический фильм','Прогулка по городу с горячим шоколадом','День без телефонов только для вас','Приготовить ужин вместе','Составить 14 причин любви','Подарок-сюрприз, спрятанный в квартире']},
+ an:{n:'💍 Годовщина',c:'dt',a:['Пересмотреть первые фото и переписку','Вернуться в место первого свидания','Написать письмо друг другу на следующий год','Приготовить ужин из первого свидания','Сделать фотоальбом года','Составить карту ваших путешествий','Символический подарок «год вместе»','Тихий вечер воспоминаний']}
+};
+var LISTS={dream:'Мечты и поездки',gift:'Вишлист подарков',memory:'Воспоминания'},items=[],lst='dream';
+var icat='dt',iOne='',myIdeas=[];
+function saveI(){try{localStorage.setItem('together_ideas',JSON.stringify(myIdeas))}catch(e){}}
+function toCal(t,c){mode='us';cat=c;document.getElementById('evTitle').value=t;setTabs();st('Выбери дату и нажми «Добавить событие»');render();window.scrollTo(0,0)}
+function renderI(){
+  var cb=document.getElementById('iCats');cb.innerHTML='';
+  Object.keys(IDEAS).concat(Object.keys(SEAS),['my','ls']).forEach(function(k){
+    var b=document.createElement('button');b.className=(k===icat&&!iOne)?'on':'';b.textContent=k==='my'?'Мои идеи':k==='ls'?'💞 Наши списки':SEAS[k]?SEAS[k].n+(premium?'':' 🔒'):IDEAS[k].n;
+    b.onclick=function(){icat=k;iOne='';renderI()};cb.appendChild(b);
+  });
+  document.getElementById('iMain').hidden=icat==='ls';document.getElementById('lsBox').hidden=icat!=='ls';if(icat==='ls'){renderLs();return}
+  var l=document.getElementById('iList');l.innerHTML='';
+  var arr=iOne?[iOne]:(icat==='my'?myIdeas:(SEAS[icat]?(premium?SEAS[icat].a:[]):IDEAS[icat].a.concat(premium?PRO[icat]:[])));
+  if(!arr.length&&!SEAS[icat])l.innerHTML='<p class="empty">Пока пусто. Добавь свою идею ниже.</p>';
+  arr.forEach(function(t){
+    var r=document.createElement('div');r.className='ev';
+    var d=document.createElement('div');d.textContent=t;r.appendChild(d);
+    var b=document.createElement('button');b.textContent='В календарь';b.style.cssText='font-size:13px;color:var(--accent);white-space:nowrap';
+    b.onclick=function(){toCal(t,icat==='my'?'dt':(SEAS[icat]||IDEAS[icat]).c)};r.appendChild(b);
+    if(icat==='my'&&!iOne){var x=document.createElement('button');x.textContent='×';x.onclick=function(){myIdeas.splice(myIdeas.indexOf(t),1);saveI();renderI()};r.appendChild(x)}
+    l.appendChild(r);
+  });
+  if(!premium&&!iOne&&icat!=='my'){var lk=document.createElement('div');lk.className='ev';lk.style.color='var(--muted)';lk.textContent='🔒 Ещё '+(SEAS[icat]?SEAS[icat].a:PRO[icat]).length+' идей откроются в Premium';l.appendChild(lk)}
+}
+function renderLs(){
+  var b=document.getElementById('lsBox');b.innerHTML='';
+  if(!cloud||!coupleId){var p=document.createElement('p');p.className='hint';p.textContent='Списки общие для пары. Они появятся, когда ты откроешь календарь в Telegram и подключишь партнёра.';b.appendChild(p);return}
+  var cs=document.createElement('div');cs.className='cats';
+  Object.keys(LISTS).forEach(function(k){var c=document.createElement('button');c.className=k===lst?'on':'';c.textContent=LISTS[k];c.onclick=function(){lst=k;renderLs()};cs.appendChild(c)});
+  b.appendChild(cs);
+  var inp=document.createElement('input');inp.type='text';inp.maxLength=100;inp.placeholder='Добавить в список';b.appendChild(inp);
+  var ad=document.createElement('button');ad.className='save';ad.textContent='Добавить';ad.onclick=function(){addItem(inp.value)};b.appendChild(ad);
+  var cur=items.filter(function(x){return x.list===lst});
+  if(!premium&&cur.length>=5){var n=document.createElement('p');n.className='hint';n.style.marginTop='10px';n.textContent='🔒 В бесплатной версии до 5 записей в списке. Безлимит откроется в Premium.';b.appendChild(n)}
+  var box=document.createElement('div');box.style.marginTop='12px';
+  cur.forEach(function(x){
+    var r=document.createElement('div');r.className='ev';
+    var d=document.createElement('div');d.textContent=(x.done?'✓ ':'')+x.text;if(x.done)d.style.opacity='.55';r.appendChild(d);
+    var t=document.createElement('button');t.textContent=x.done?'↺':'✓';t.onclick=function(){x.done=!x.done;api('/rest/v1/couple_items?id=eq.'+x.id,{m:'PATCH',b:{done:x.done}}).catch(fail);renderLs()};r.appendChild(t);
+    var del=document.createElement('button');del.textContent='×';del.onclick=function(){items=items.filter(function(y){return y.id!==x.id});api('/rest/v1/couple_items?id=eq.'+x.id,{m:'DELETE'}).catch(fail);renderLs()};r.appendChild(del);
+    box.appendChild(r)});
+  b.appendChild(box);
+}
+function addItem(v){
+  v=(v||'').trim();if(!v)return;
+  var cur=items.filter(function(x){return x.list===lst});
+  if(!premium&&cur.length>=5){st('Лимит 5 записей. Безлимит в Premium.');return}
+  var it={id:crypto.randomUUID(),list:lst,text:v.slice(0,100),done:false};
+  items.unshift(it);renderLs();
+  api('/rest/v1/couple_items',{m:'POST',b:{id:it.id,couple_id:coupleId,author_id:uid,list:lst,text:it.text,done:false}}).catch(fail);
 }
 function reload(){return loadCloud().then(function(){applyG();render()}).catch(fail)}
 function renderP(){
@@ -326,6 +414,9 @@ document.getElementById('pCreate').onclick=function(){api('/rest/v1/rpc/create_i
 document.getElementById('pJoin').onclick=function(){var v=document.getElementById('pInput').value.trim();if(!v)return;api('/rest/v1/rpc/join_couple',{m:'POST',b:{code:v}}).then(reload).catch(fail)};
 document.getElementById('pLeave').onclick=function(){if(!confirm('Отключить партнёра? Общие записи перестанут быть видны.'))return;api('/rest/v1/rpc/leave_couple',{m:'POST',b:{}}).then(reload).catch(fail)};
 document.getElementById('shr').onchange=function(){share=this.checked;qCycle();render()};
+document.getElementById('iRand').onclick=function(){var ks=Object.keys(IDEAS),k=ks[Math.floor(Math.random()*ks.length)],a=IDEAS[k].a.concat(premium?PRO[k]:[]);icat=k;iOne=a[Math.floor(Math.random()*a.length)];renderI()};
+document.getElementById('iAdd').onclick=function(){var n=document.getElementById('iNew'),v=n.value.trim();if(!v){n.focus();return}myIdeas.unshift(v.slice(0,80));saveI();icat='my';iOne='';n.value='';renderI()};
+try{myIdeas=JSON.parse(localStorage.getItem('together_ideas')||'[]')}catch(e){myIdeas=[]}
 boot();
 </script>
 </body>
