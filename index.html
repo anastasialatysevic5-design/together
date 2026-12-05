@@ -71,6 +71,8 @@ form-box{display:block}
 .hint{color:var(--muted);font-size:14px;margin:0 0 10px}
 #st{text-align:center;margin:8px 0 0;font-size:13px}
 #st:empty{display:none}
+#evRem{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:11px;font-size:16px;font-family:inherit;margin-bottom:8px}
+#evRem[hidden]{display:none}
 .shr{display:flex;gap:10px;align-items:flex-start;margin-top:14px;line-height:1.4;cursor:pointer}
 .shr[hidden]{display:none}
 .wbox .shr input{width:auto;margin:3px 0 0;padding:0}
@@ -100,6 +102,7 @@ form-box{display:block}
     <div class="add">
       <input type="text" id="evTitle" placeholder="Название события" maxlength="60">
       <div class="row"><input type="time" id="evTime" aria-label="Время"></div>
+      <select id="evRem" aria-label="Напоминание" hidden></select>
       <div class="cats" id="cats"></div>
       <div class="newcat"><input type="text" id="ncName" placeholder="Своя категория" maxlength="24"><input type="color" id="ncColor" value="#E0709A" aria-label="Цвет"><button id="ncAdd" type="button" aria-label="Создать категорию">+</button></div>
       <button class="save" id="save">Добавить событие</button>
@@ -187,7 +190,7 @@ function render(){
   var p=sel.split('-');
   document.getElementById('dayTitle').textContent=(+p[2])+' '+MONTHS_G[+p[1]-1];
   var isI=mode==='i';['headBox','dow','days'].forEach(function(id){document.getElementById(id).hidden=isI});document.getElementById('iBox').hidden=!isI;
-  var noC=cloud&&mode==='us'&&!coupleId;document.getElementById('listBox').hidden=mode==='w'||noC||isI;document.getElementById('wBox').hidden=mode!=='w';document.getElementById('pBox').hidden=!noC;if(mode==='w')renderW();if(isI)renderI();renderP();
+  var noC=cloud&&mode==='us'&&!coupleId;document.getElementById('listBox').hidden=mode==='w'||noC||isI;document.getElementById('wBox').hidden=mode!=='w';document.getElementById('pBox').hidden=!noC;if(mode==='w')renderW();if(isI)renderI();renderP();renderRem();
   var box=document.getElementById('events');box.innerHTML='';
   var list=evs(sel);
   if(!list.length){box.innerHTML='<p class="empty">В этот день пока ничего нет.</p>'}
@@ -216,7 +219,7 @@ document.getElementById('modes').onclick=function(e){
 document.getElementById('save').onclick=function(){
   var t=document.getElementById('evTitle'),tm=document.getElementById('evTime');
   if(!t.value.trim()){t.focus();return}
-  var ne={id:(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'e'+Date.now(),date:sel,title:t.value.trim(),time:tm.value,cat:cat,scope:mode};events.push(ne);cloudAdd(ne);
+  var ne={id:(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'e'+Date.now(),date:sel,title:t.value.trim(),time:tm.value,cat:cat,scope:mode,rem:document.getElementById('evRem').value};events.push(ne);cloudAdd(ne);
   t.value='';tm.value='';persist();render();
 };
 document.getElementById('ncAdd').onclick=function(){
@@ -250,7 +253,7 @@ function loadCloud(){
     items=r[6]||[];share=false;pShare=null;r[5].forEach(function(x){if(x.owner_id===uid)share=!!x.enabled;else if(x.enabled&&x.pred_from)pShare={from:x.pred_from,to:x.pred_to}});
   });
 }
-function cloudAdd(e){if(!cloud)return;api('/rest/v1/events',{m:'POST',b:{id:e.id,owner_id:uid,couple_id:e.scope==='us'?coupleId:null,scope:e.scope,day:e.date,title:e.title,time:e.time||null,category:e.cat}}).then(function(){st('Сохранено ✓')}).catch(fail)}
+function cloudAdd(e){if(!cloud)return;api('/rest/v1/events',{m:'POST',b:{id:e.id,owner_id:uid,couple_id:e.scope==='us'?coupleId:null,scope:e.scope,day:e.date,title:e.title,time:e.time||null,category:e.cat,starts_at:(e.rem===''||e.rem==null)?null:startsAt(e.date,e.time),remind_min:(e.rem===''||e.rem==null)?null:+e.rem}}).then(function(){st('Сохранено ✓')}).catch(fail)}
 function cloudDel(id){if(!cloud)return;api('/rest/v1/events?id=eq.'+id,{m:'DELETE'}).catch(fail)}
 function shareRow(){var p=share?calc().pred:null;return{owner_id:uid,enabled:share,pred_from:p?p.from:null,pred_to:p?p.to:null,updated_at:new Date().toISOString()}}
 function qCycle(){clearTimeout(cyT);cyT=setTimeout(syncCycle,500)}
@@ -336,6 +339,14 @@ function addItem(v){
   var it={id:crypto.randomUUID(),list:lst,text:v.slice(0,100),done:false};
   items.unshift(it);renderLs();
   api('/rest/v1/couple_items',{m:'POST',b:{id:it.id,couple_id:coupleId,author_id:uid,list:lst,text:it.text,done:false}}).catch(fail);
+}
+function startsAt(d,tm){var p=d.split('-'),h=9,m=0;if(tm){var q=tm.split(':');h=+q[0];m=+q[1]}return new Date(+p[0],+p[1]-1,+p[2],h,m).toISOString()}
+function renderRem(){
+  var s=document.getElementById('evRem');if(!s)return;var v=s.value;
+  var O=[['','Без напоминания',1],['0','🔔 В момент события',1],['60','🔔 За 1 час',1],['15','🔔 За 15 минут',0],['1440','🔔 За 1 день',0],['10080','🔔 За 1 неделю',0]];
+  s.innerHTML='';
+  O.forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1]+((o[2]||premium)?'':' 🔒 Premium');op.disabled=!(o[2]||premium);s.appendChild(op)});
+  s.value=v||'';s.hidden=!cloud;
 }
 function reload(){return loadCloud().then(function(){applyG();render()}).catch(fail)}
 function renderP(){
